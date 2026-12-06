@@ -1,0 +1,53 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+env:
+  PNPM_VERSION: "10.9.0"
+  PURGE_VERSION: "v1.0.0"
+  NPM_CONFIG_REGISTRY: "http://mirrors.98e-1.net/npm"
+  COREPACK_NPM_REGISTRY: "http://mirrors.98e-1.net/npm"
+
+jobs:
+  build-and-deploy:
+    runs-on: node-24-alpine
+    defaults:
+      run:
+        shell: sh
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies
+        shell: sh
+        run: |
+          set -e
+          sed -i 's#https\?://dl-cdn.alpinelinux.org/alpine#http://mirrors.98e-1.net/alpine#g' /etc/apk/repositories
+          apk update
+          apk add --no-cache git ca-certificates curl tar xz openssh-client jq coreutils
+
+      - name: Download EdgeOne Makers Deployer
+        shell: sh
+        run: |
+          set -e
+          curl -fsSL -o /tmp/emd-v1.0.0-linux-amd64 https://source.gh.ink/edgeone-makers-deployer/emd-v1.0.0-linux-amd64
+          chmod +x /tmp/emd-v1.0.0-linux-amd64
+
+      - name: Deploy to EdgeOne Maker
+        env:
+          EDGEONE_MAKER_API_TOKEN: ${{ secrets.EDGEONE_MAKER_API_TOKEN }}
+          EDGEONE_MAKER_PROJECT_ID: ${{ vars.EDGEONE_MAKER_PROJECT_ID }}
+        run: |
+          set -eu
+
+          : "${EDGEONE_MAKER_API_TOKEN:?EDGEONE_MAKER_API_TOKEN is required}"
+          : "${EDGEONE_MAKER_PROJECT_ID:?EDGEONE_MAKER_PROJECT_ID is required}"
+
+           /tmp/emd-v1.0.0-linux-amd64 deploy STANDARDS \
+            --n "$EDGEONE_MAKER_PROJECT_ID" \
+            --t "$EDGEONE_MAKER_API_TOKEN"
